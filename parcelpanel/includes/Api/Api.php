@@ -103,7 +103,7 @@ class Api
             'httpversion' => '1.1',
             'blocking' => true,
             'user-agent' => $userAgent,
-            'sslverify' => false,
+            'sslverify' => $args['sslverify'] ?? false,
             'headers' => $headers,
         ];
 
@@ -165,9 +165,13 @@ class Api
      */
     public static function connect($api_key, $token)
     {
-        $payload = ['api_key' => $api_key, 'pp_token' => $token];
+        $payload = [
+            'api_key' => $api_key,
+            'pp_token' => $token,
+            'privacy_accepted' => (bool) get_option('parcelpanel_privacy_accepted_at'),
+        ];
 
-        return self::post(Api::REGISTER_SITE, array_merge($payload, self::getSiteInfo()), ['timeout' => 15]);
+        return self::post(Api::REGISTER_SITE, array_merge($payload, self::getSiteInfo()), ['timeout' => 15, 'sslverify' => true]);
     }
 
     /**
@@ -175,7 +179,7 @@ class Api
      */
     public static function checkPrivacy()
     {
-        return self::post(Api::CHECK_PRIVACY, self::getSiteInfo(), ['timeout' => 15]);
+        return self::post(Api::CHECK_PRIVACY, ['urls' => ['base' => rest_url('parcelpanel/v1/')]], ['timeout' => 3, 'sslverify' => true]);
     }
 
     /**

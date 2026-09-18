@@ -204,26 +204,17 @@ jQuery(($) => {
 
   function checkSiteConnectStatus() {
     const is_connected = window.parcelpanel_param.site_status.is_connected
-    if (!is_connected) {
+    if (!is_connected && !document.getElementById('root')) {
       connectPP()
     }
     return is_connected
   }
 
   function connectPP() {
-    $.post(ajaxurl, {
-      action: 'pp_connect',
-      _ajax_nonce: parcelpanel_param.connect_server_nonce,
-    }, (res) => {
-      if (!res.success) {
-        $.toastr.error(res.msg || 'Failed to connect to ParcelWILL.', {time: 5e3})
-        // 连接失败，等待一段时间后继续检测
-        setTimeout(connectPP, 15e3)
-      } else if (!res.data.is_connected) {
-        // 循环检测连接状态，但不能太快
-        setTimeout(connectPP, 8e3)
-      } else {
-        // reportSiteInfoToServer()
+    window.ppSiteConnection.connect().catch((error) => {
+      // React owns the loading/error state on plugin pages. Other WP pages get one notice.
+      if (!document.getElementById('root')) {
+        $.toastr.error(error.message, {time: 5e3})
       }
     })
   }

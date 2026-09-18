@@ -1216,6 +1216,7 @@ final class ParcelPanel
 
         // connect ParcelPanel server
         add_action('wp_ajax_pp_connect', [$this, 'connect_endpoint_ajax']);
+        add_action('wp_ajax_pp_privacy', [$this, 'privacy_endpoint_ajax']);
         add_action('wp_ajax_pp_version_upgrade', [$this, 'version_upgrade_ajax']);
         add_action('wp_ajax_pp_popup_action', [$this, 'popup_action_ajax']);
 
@@ -1797,7 +1798,7 @@ SQL;
                 wp_enqueue_script(
                     'parcelpanel-script',
                     $check_js['url'],
-                    array('wp-element'),
+                    array('wp-element', 'pp-site-connection'),
                     $js_version,
                     true
                 );
@@ -1805,7 +1806,7 @@ SQL;
                 wp_enqueue_script(
                     'parcelpanel-script',
                     $parcelPanelFunction->get_dir_path('dist', 'index.js'),
-                    array('wp-element'),
+                    array('wp-element', 'pp-site-connection'),
                     VERSION,
                     true
                 );
@@ -1826,7 +1827,8 @@ SQL;
             $token = get_option(\ParcelPanel\OptionName\API_KEY);
             if (empty($token)) {
                 // 生成一个 Token
-                update_option(\ParcelPanel\OptionName\API_KEY, $this->generateToken());
+                $token = $this->generateToken();
+                update_option(\ParcelPanel\OptionName\API_KEY, $token);
             }
 
             wp_localize_script('parcelpanel-script', 'ppCommonData', [
@@ -1896,6 +1898,7 @@ SQL;
                     'is_upgraded' => !version_compare($plugin_version, \ParcelPanel\VERSION),
                 ],
                 'connect_server_nonce' => wp_create_nonce('pp-connect-parcelpanel'),
+                'privacy_nonce' => wp_create_nonce('pp-privacy'),
                 'version_upgrade_nonce' => wp_create_nonce('pp-version-upgrade'),
                 'popup' => [
                     'server_time' => time(),
@@ -2294,47 +2297,97 @@ SQL;
     function connect_endpoint_ajax()
     {
         check_ajax_referer('pp-connect-parcelpanel');
-
-        $last_attempt_connect_at = (int)get_option(\ParcelPanel\OptionName\LAST_ATTEMPT_CONNECT_AT);
-        if (time() <= $last_attempt_connect_at + 15) {
-            (new ParcelPanelFunction)->parcelpanel_json_response([
-                'is_connected' => (new ParcelPanelFunction)->parcelpanel_is_connected(),
-            ]);
+        $helper = new ParcelPanelFunction();
+        if (!current_user_can('manage_woocommerce')) {
+            $helper->parcelpanel_json_response([], __('You are not allowed.', 'parcelpanel'), false);
+            return;
         }
 
-        update_option(\ParcelPanel\OptionName\LAST_ATTEMPT_CONNECT_AT, time(), false);
-
-        // Whether to authorize
-        $check = $this->check_privacy();
-        if (is_wp_error($check)) {
-            (new ParcelPanelFunction)->parcelpanel_json_response([]);
-            // $msg = $check->get_error_message('parcelpanel_connect_error') ?: __('Failed to connect to ParcelWILL.', 'parcelpanel');
-            // (new ParcelPanelFunction)->parcelpanel_json_response([], $msg, false);
+        // Atomic, expiring lock: a second tab must not replace the key being verified.
+        $lock_name = 'parcelpanel_connect_lock_' . get_current_user_id();
+        $now = time();
+        $locked_at = (int) get_option($lock_name, 0);
+        if ($locked_at && $locked_at < $now - 30) {
+            delete_option($lock_name);
+        }
+        if (!add_option($lock_name, $now, '', false)) {
+            $helper->parcelpanel_json_response([], __('A connection is already in progress. Please retry shortly.', 'parcelpanel'), false);
+            return;
         }
 
-        // connect ParcelPanel
-        $res = $this->connect_endpoint();
-
-        if (is_wp_error($res)) {
-            $msg = $res->get_error_message('parcelpanel_connect_error') ?: __('Failed to connect to ParcelWILL.', 'parcelpanel');
-            (new ParcelPanelFunction)->parcelpanel_json_response([], $msg, false);
+        $error = null;
+        try {
+            $check = $this->check_privacy();
+            $result = is_wp_error($check) ? $check : $this->connect_endpoint();
+            if (is_wp_error($result)) {
+                $error = $result->get_error_message() ?: __('Failed to connect to ParcelWILL. Please retry.', 'parcelpanel');
+            }
+        } catch (\Throwable $e) {
+            $error = __('Failed to connect to ParcelWILL. Please retry.', 'parcelpanel');
+        } finally {
+            delete_option($lock_name);
         }
+        if ($error) {
+            $helper->parcelpanel_json_response([], $error, false);
+            return;
+        }
+        $helper->parcelpanel_json_response([
+            'is_connected' => true,
+            'token' => (string) get_option(\ParcelPanel\OptionName\API_KEY),
+        ]);
+    }
 
-        (new ParcelPanelFunction)->parcelpanel_json_response(['is_connected' => true]);
+    public function privacy_endpoint_ajax()
+    {
+        $helper = new ParcelPanelFunction();
+        if (!current_user_can('manage_woocommerce')) {
+            $helper->parcelpanel_json_response([], __('You are not allowed.', 'parcelpanel'), false);
+            return;
+        }
+        if (!check_ajax_referer('pp-privacy', false, false)) {
+            $helper->parcelpanel_json_response([], __('Your session has expired. Please refresh the page and try again.', 'parcelpanel'), false);
+            return;
+        }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            $helper->parcelpanel_json_response([], __('Invalid request.', 'parcelpanel'), false);
+            return;
+        }
+        if (isset($_POST['accept'])) {
+            if (!is_scalar($_POST['accept']) || (string) $_POST['accept'] !== '1') {
+                $helper->parcelpanel_json_response([], __('Please accept the privacy policy.', 'parcelpanel'), false);
+                return;
+            }
+            // Persist the retry requirement before consent, so a page close cannot
+            // leave an already-connected shop with local-only consent.
+            update_option('parcelpanel_privacy_sync_pending', 1, false);
+            if (!get_option('parcelpanel_privacy_sync_pending')) {
+                $helper->parcelpanel_json_response([], __('Could not save your consent. Please retry.', 'parcelpanel'), false);
+                return;
+            }
+            update_option('parcelpanel_privacy_accepted_at', time(), false);
+            if (!get_option('parcelpanel_privacy_accepted_at')) {
+                $helper->parcelpanel_json_response([], __('Could not save your consent. Please retry.', 'parcelpanel'), false);
+                return;
+            }
+        } elseif (!get_option('parcelpanel_privacy_accepted_at')) {
+            // Migrate an existing server-side consent (or existing legacy exemption).
+            // The backend no longer accepts anonymous PRIVACY-* cache entries.
+            $privacy = Api::checkPrivacy();
+            if (is_array($privacy) && ($privacy['is_privacy'] ?? false) === true) {
+                update_option('parcelpanel_privacy_accepted_at', time(), false);
+            }
+        }
+        $helper->parcelpanel_json_response(
+            ['is_privacy' => (bool) get_option('parcelpanel_privacy_accepted_at')],
+            isset($_POST['accept']) ? 'privacy_success' : ''
+        );
     }
 
     private function check_privacy()
     {
-        $resp_data = Api::checkPrivacy();
-
-        if (is_wp_error($resp_data)) {
-            // API err
-            $msg = $resp_data->get_error_message('api_error');
-
-            return new \WP_Error('parcelpanel_connect_error', __('Failed to connect to ParcelWILL.', 'parcelpanel') . ' ' . __($msg, 'parcelpanel')); // phpcs:ignore
-        }
-
-        return true;
+        return get_option('parcelpanel_privacy_accepted_at')
+            ? true
+            : new \WP_Error('parcelpanel_privacy_required', __('Please accept the privacy policy before connecting.', 'parcelpanel'));
     }
 
     /**
@@ -2350,8 +2403,15 @@ SQL;
 
         $user = wp_get_current_user();
 
+        $previous_api_key_hash = get_user_meta($user->ID, 'parcelpanel_api_key', true);
         $user_api_key = wc_rand_hash();
         $user_api_key_hash = $parcelPanelFunction->parcelpanel_api_hash($user_api_key);
+        // A lost response does not mean the server rolled back. Keep this marker
+        // until credentials have been confirmed and saved locally, including across reloads.
+        update_user_meta($user->ID, 'parcelpanel_connection_pending', $user_api_key_hash);
+        if (get_user_meta($user->ID, 'parcelpanel_connection_pending', true) !== $user_api_key_hash) {
+            return new \WP_Error('parcelpanel_connect_error', __('Failed to connect to ParcelWILL. Please retry.', 'parcelpanel'));
+        }
         update_user_meta($user->ID, 'parcelpanel_api_key', $user_api_key_hash);
 
         $ppToken = get_option(\ParcelPanel\OptionName\API_KEY);
@@ -2361,9 +2421,15 @@ SQL;
         if (is_wp_error($resp_data)) {
             // API err
 
-            delete_user_meta($user->ID, 'parcelpanel_api_key', $user_api_key_hash);
+            if (get_user_meta($user->ID, 'parcelpanel_api_key', true) === $user_api_key_hash) {
+                if ($previous_api_key_hash) {
+                    update_user_meta($user->ID, 'parcelpanel_api_key', $previous_api_key_hash);
+                } else {
+                    delete_user_meta($user->ID, 'parcelpanel_api_key', $user_api_key_hash);
+                }
+            }
 
-            $msg = $resp_data->get_error_message('api_error');
+            $msg = $resp_data->get_error_message();
 
             return new \WP_Error('parcelpanel_connect_error', __('Failed to connect to ParcelWILL.', 'parcelpanel') . ' ' . __($msg, 'parcelpanel')); // phpcs:ignore
         }
@@ -2377,7 +2443,13 @@ SQL;
         if (empty($resp_token)) {
             // Authentication failed
 
-            delete_user_meta($user->ID, 'parcelpanel_api_key', $user_api_key_hash);
+            if (get_user_meta($user->ID, 'parcelpanel_api_key', true) === $user_api_key_hash) {
+                if ($previous_api_key_hash) {
+                    update_user_meta($user->ID, 'parcelpanel_api_key', $previous_api_key_hash);
+                } else {
+                    delete_user_meta($user->ID, 'parcelpanel_api_key', $user_api_key_hash);
+                }
+            }
 
             return new \WP_Error('parcelpanel_connect_error', __('Failed to connect to ParcelWILL.', 'parcelpanel'));
         }
@@ -2396,6 +2468,12 @@ SQL;
         empty(get_option(\ParcelPanel\OptionName\CONNECTED_AT)) && update_option(\ParcelPanel\OptionName\CONNECTED_AT, time(), false);
 
         update_option(\ParcelPanel\OptionName\PLUGIN_VERSION, \ParcelPanel\VERSION);
+
+        if ((string) get_option(\ParcelPanel\OptionName\API_KEY) !== $resp_token) {
+            return new \WP_Error('parcelpanel_connect_error', __('Failed to connect to ParcelWILL. Please retry.', 'parcelpanel'));
+        }
+        delete_user_meta($user->ID, 'parcelpanel_connection_pending', $user_api_key_hash);
+        delete_option('parcelpanel_privacy_sync_pending');
 
         return true;
     }
@@ -2583,8 +2661,11 @@ SQL;
         $gutenberg_version = '12.8.0';
         wp_register_style('pp-gutenberg', $parcelPanelFunction->parcelpanel_get_assets_path("plugins/gutenberg@{$gutenberg_version}/style.css"), [], null); // phpcs:ignore
 
+        // Shared connection state, loaded before either admin UI starts requests.
+        wp_register_script('pp-site-connection', $parcelPanelFunction->parcelpanel_get_assets_path('js/site-connection.js'), ['jquery'], VERSION);
+
         // PP common JS
-        wp_register_script('pp-common', $parcelPanelFunction->parcelpanel_get_assets_path('js/common.min.js'), ['jquery'], VERSION); // phpcs:ignore
+        wp_register_script('pp-common', $parcelPanelFunction->parcelpanel_get_assets_path('js/common.min.js'), ['jquery', 'pp-site-connection'], VERSION); // phpcs:ignore
 
         // WooCommerce Admin
         wp_register_style('pp-admin-wc', $parcelPanelFunction->parcelpanel_get_assets_path('css/admin-wc.css'), ['pp-gutenberg'], VERSION);

@@ -137,7 +137,9 @@ final class ParcelPanelFunction
 
         $api_key = get_option(\ParcelPanel\OptionName\API_KEY);
 
-        return !empty($api_key) && !empty($user->parcelpanel_api_key);
+        return !empty($api_key) && !empty($user->parcelpanel_api_key)
+            && !get_user_meta($user->ID, 'parcelpanel_connection_pending', true)
+            && !get_option('parcelpanel_privacy_sync_pending');
     }
 
     public function parcelpanel_get_current_user_name()
@@ -1006,7 +1008,8 @@ final class ParcelPanelFunction
                     'relation' => 'OR',
                     [
                         'key' => '_parcelpanel_sync_status',
-                        'compare_key' => 'NOT EXISTS',
+                        // Match orders without sync metadata, including orders with no meta rows.
+                        'compare' => 'NOT EXISTS',
                     ],
                     [
                         'key' => '_parcelpanel_sync_status',
