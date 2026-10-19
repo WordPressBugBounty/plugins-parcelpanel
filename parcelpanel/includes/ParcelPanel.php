@@ -3472,7 +3472,7 @@ SQL;
     private function init_app_1004_integration()
     {
         // is active
-        $isActivePlugins = is_plugin_active('sendcloud-shipping/sendcloud-shipping.php');
+        $isActivePlugins = is_plugin_active('sendcloud-shipping/sendcloud-shipping.php') || is_plugin_active('sendcloud-connected-shipping/sendcloud-connected-shipping.php');
         if (!AdminIntegration::get_app_integrated(1004) || !$isActivePlugins) {
             return;
         }
