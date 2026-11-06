@@ -193,9 +193,9 @@ class AdminShipment
             $this->tracking_items = [];
 
             $order_id = $parsed_data['order_id'] ?? 0;
-            $courier_code = $parsed_data['courier_code'] ?? '';
+            $courier_code = sanitize_text_field($parsed_data['courier_code'] ?? '');
             // $courier_code = (new ParcelPanelFunction)->parcelpanel_get_courier_code_from_name($parsed_data['courier'] ?? '');
-            $tracking_number = $parsed_data['tracking_number'] ?? '';
+            $tracking_number = sanitize_text_field($parsed_data['tracking_number'] ?? '');
             $fulfilled_at = $this->parse_fulfilled_date_field($parsed_data['date_shipped'] ?? '');
             $status_shipped = $parsed_data['status_shipped'] ?? '';
             $line_items = $parsed_data['line_items'] ?? [];

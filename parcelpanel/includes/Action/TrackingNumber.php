@@ -277,7 +277,7 @@ class TrackingNumber
 
             // @codingStandardsIgnoreStart
             $placeholder_str = (new ParcelPanelFunction)->parcelpanel_get_prepare_placeholder_str($not_in_ids, '%d');
-            // sync_time：[0,2]，sync max 3 time；100/time
+            // sync_times: [0, 2], up to 3 attempts; 10 rows per batch.
             $tracking_data = $wpdb->get_results(
                 $wpdb->prepare(
                     "SELECT DISTINCT ppt.id,ppti.order_id,ppti.order_item_id,ppti.quantity,tracking_number,courier_code,fulfilled_at FROM {$TABLE_TRACKING} AS ppt INNER JOIN {$TABLE_TRACKING_ITEMS} AS ppti ON ppt.id=ppti.tracking_id WHERE ppt.sync_times BETWEEN 0 AND 2 AND ppt.id NOT IN ({$placeholder_str}) AND tracking_number<>'' ORDER BY ppti.order_id ASC LIMIT 10",
@@ -416,6 +416,14 @@ class TrackingNumber
 
             if (is_wp_error($resp) || !is_array($resp)) {
                 /* api err */
+                $placeholder_str = (new ParcelPanelFunction)->parcelpanel_get_prepare_placeholder_str($tracking_ids, '%d');
+                // Count failed attempts without overwriting a concurrent successful sync.
+                $wpdb->query(
+                    $wpdb->prepare(
+                        "UPDATE {$TABLE_TRACKING} SET `sync_times` = `sync_times` + 1 WHERE `id` IN ({$placeholder_str}) AND `sync_times` BETWEEN 0 AND 2",
+                        $tracking_ids
+                    )
+                ); // phpcs:ignore
                 $is_api_error = true;
                 continue;
             }
@@ -440,7 +448,7 @@ class TrackingNumber
 
         if ($is_api_error) {
             // re webhook
-            self::schedule_tracking_sync_action(5);
+            self::schedule_tracking_sync_action(60);
             return;
         }
 

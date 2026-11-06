@@ -247,7 +247,7 @@ class RestApi extends \WP_REST_Controller
 
         $token = get_option(\ParcelPanel\OptionName\API_KEY);
 
-        if ($token && $sign == md5("{$t}{$token}")) {
+        if (is_string($token) && $token !== '' && is_string($sign) && hash_equals(md5("{$t}{$token}"), $sign)) {
             return true;
         }
 

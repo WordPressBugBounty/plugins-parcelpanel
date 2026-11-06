@@ -169,7 +169,7 @@ class ShopOrder
 
         echo '<button class="components-button pp-button is-primary" id="pp-tk-btn-show-form" type="button">' . esc_html__('Add tracking number', 'parcelpanel') . '</button>';
 
-        echo '<script>var parcelpanel_admin_wc_meta_boxes_shipments=' . wp_json_encode(['shipments' => $shipment_items]) . ';</script>';
+        echo '<script>var parcelpanel_admin_wc_meta_boxes_shipments=' . wp_json_encode(['shipments' => $shipment_items], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
     }
 
     // compatible with HPOS
@@ -181,7 +181,7 @@ class ShopOrder
 
         echo '<button class="components-button pp-button is-primary" id="pp-tk-btn-show-form" type="button">' . esc_html__('Add tracking number', 'parcelpanel') . '</button>';
 
-        echo '<script>var parcelpanel_admin_wc_meta_boxes_shipments=' . wp_json_encode(['shipments' => $shipment_items]) . ';</script>';
+        echo '<script>var parcelpanel_admin_wc_meta_boxes_shipments=' . wp_json_encode(['shipments' => $shipment_items], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
     }
 
     /**

@@ -61,6 +61,17 @@ jQuery(($) => {
       }
     }
 
+    const getIntercomAppId = () => {
+      if (typeof pp_intercom_settings !== 'undefined' && pp_intercom_settings.app_id) {
+        return pp_intercom_settings.app_id
+      }
+      const apiUrl = (window.ppCommonData && window.ppCommonData.pp_api_url) || ''
+      if (apiUrl.indexOf('wp-test') !== -1) {
+        return 'hntligmo'
+      }
+      return 't6tndyrj'
+    }
+
     /**
      * 加载 Intercom 插件
      */
@@ -79,7 +90,7 @@ jQuery(($) => {
           var s = d.createElement('script')
           s.type = 'text/javascript'
           s.async = true
-          s.src = 'https://widget.intercom.io/widget/t6tndyrj'
+          s.src = 'https://widget.intercom.io/widget/' + getIntercomAppId()
           var x = d.getElementsByTagName('script')[0]
           x.parentNode.insertBefore(s, x)
         }

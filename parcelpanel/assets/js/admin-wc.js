@@ -2,6 +2,14 @@
     $(() => {
         const CSV_IMPORT_ERROR_RETRY_NUM = 5
 
+        const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        }[char]))
+
         // const $tracking_save_nonce = $('#pp-tk-tracking-save-nonce')
         //   , $tracking_form = $('#pp-tk-tracking-form')
         //   , $select_courier = $('#pp-tk-slc-courier')
@@ -369,7 +377,7 @@
 
             render_shipment_items: function () {
                 const dom = window.parcelpanel_admin_wc_meta_boxes_shipments.shipments.map((v, i) => {
-                    return `<li class="tracking-item" data-fulfilled-date="${v.fulfilled_date}" data-tracking-id="${v.id}" id="pp-tracking-item-${v.id}"><div style="display:flex;margin-bottom:8px;justify-content:space-between;"><div>Shipment ${i + 1}</div><div><a class="edit-tracking">Edit</a><a class="delete-tracking">Delete</a></div></div><div class="tracking-content"><div class="tracking-number"><strong class="courier" data-value="${v.courier_code}">${v.courier_name}</strong> - <a class="number" href="${v.tracking_url}" target="_blank" title="Tracking order">${v.tracking_number}</a></div><div class="tracking-status"><span class="pp-tracking-icon icon-${v.shipment_status_label}">${v.shipment_status_text}</span></div><div class="tracking-info"></div></div><p class="meta"><span class="fulfilled_on">${v.shipped_on_text}</span></p></li>`
+                    return `<li class="tracking-item" data-fulfilled-date="${escapeHtml(v.fulfilled_date)}" data-tracking-id="${escapeHtml(v.id)}" id="pp-tracking-item-${escapeHtml(v.id)}"><div style="display:flex;margin-bottom:8px;justify-content:space-between;"><div>Shipment ${i + 1}</div><div><a class="edit-tracking">Edit</a><a class="delete-tracking">Delete</a></div></div><div class="tracking-content"><div class="tracking-number"><strong class="courier" data-value="${escapeHtml(v.courier_code)}">${escapeHtml(v.courier_name)}</strong> - <a class="number" href="${escapeHtml(v.tracking_url)}" target="_blank" title="Tracking order">${escapeHtml(v.tracking_number)}</a></div><div class="tracking-status"><span class="pp-tracking-icon icon-${escapeHtml(v.shipment_status_label)}">${escapeHtml(v.shipment_status_text)}</span></div><div class="tracking-info"></div></div><p class="meta"><span class="fulfilled_on">${escapeHtml(v.shipped_on_text)}</span></p></li>`
                 })
                 $('#pp-tk-tracking-items').html(dom.join(''))
                 // 设为可用状态
@@ -563,7 +571,7 @@ body:has(#PP-Modal-UVSNWm) #ui-datepicker-div{z-index:100020!important}
 ${item_block_markup}
 
 <div class="pp-input-box-new">
-<div><label><div class="pp-input-title-style">${i18n.tracking_number}</div><input placeholder="${i18n.tracking_number_eg}" type="text" id="pp-tk-ipt-tracking-number" value="${tracking_number}"></label><div class="pp-tracking-number-tip"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<div><label><div class="pp-input-title-style">${i18n.tracking_number}</div><input placeholder="${i18n.tracking_number_eg}" type="text" id="pp-tk-ipt-tracking-number" value="${escapeHtml(tracking_number)}"></label><div class="pp-tracking-number-tip"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
 <path d="M11 13V7H13V13H11Z" fill="#CC1818"/>
 <path d="M11 15V17H13V15H11Z" fill="#CC1818"/>
 <path fill-rule="evenodd" clip-rule="evenodd" d="M20.75 12C20.75 16.8325 16.8325 20.75 12 20.75C7.16751 20.75 3.25 16.8325 3.25 12C3.25 7.16751 7.16751 3.25 12 3.25C16.8325 3.25 20.75 7.16751 20.75 12ZM12 19.25C16.0041 19.25 19.25 16.0041 19.25 12C19.25 7.99594 16.0041 4.75 12 4.75C7.99594 4.75 4.75 7.99594 4.75 12C4.75 16.0041 7.99594 19.25 12 19.25Z" fill="#CC1818"/>
