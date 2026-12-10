@@ -1057,11 +1057,10 @@ class ShopOrder
             self::get_shipped_items_qty($_shipments, $order_items_quantity)
         );
 
-        foreach ($quantity_by_id as $order_item_id => $quantity) {
-            foreach ($order_line_items as &$item) {
-                if ($item['id'] === $order_item_id) {
-                    $item['remain_quantity'] = $quantity;
-                }
+        foreach ($order_line_items as $index => $item) {
+            $order_item_id = $item['id'];
+            if (is_int($order_item_id) && isset($quantity_by_id[$order_item_id])) {
+                $order_line_items[$index]['remain_quantity'] = $quantity_by_id[$order_item_id];
             }
         }
 

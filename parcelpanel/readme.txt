@@ -1,9 +1,9 @@
 === CWILL (Formerly ParcelPanel) – Shipment Tracking, Tracking & Order Tracking for WooCommerce ===
 Contributors: parcelpanel
 Tags: tracking, shipment tracking, order tracking, track order, woocommerce shipment tracking
-Stable Tag: 4.6.4
+Stable Tag: 4.6.5
 Requires at least: 5.9
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.4
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -287,6 +287,10 @@ You might also want to refer to the following video:
 
 
 == Changelog ==
+
+= 4.6.5 – 2026-12-10 =
+
+- Fix – Fixed some known issues
 
 = 4.6.4 – 2026-11-18 =
 

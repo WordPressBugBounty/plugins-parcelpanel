@@ -2,6 +2,7 @@
 
 namespace ParcelPanel\Action;
 
+use Automattic\WooCommerce\Utilities\OrderUtil;
 use ParcelPanel\Api\Api;
 use ParcelPanel\Api\Orders;
 use ParcelPanel\Libs\Singleton;
@@ -96,6 +97,9 @@ class Common
         $shipment_line_items = $order_message['shipment_line_items'] ?? [];
 
         $order = wc_get_order($order_id);
+        if (!$order) {
+            return;
+        }
         $items = $this->get_shipment_pro($shipment_line_items, $order);
 
         // // to wp_comments
@@ -164,6 +168,22 @@ class Common
             }
 
             $shipping_numbers_str = wp_json_encode($shipping_numbers_arr);
+
+            if (is_callable([OrderUtil::class, 'custom_orders_table_datastore_cache_enabled'])
+                && OrderUtil::custom_orders_table_datastore_cache_enabled()) {
+                $order->update_meta_data($meta_key_name, $shipping_numbers_str);
+
+                // Invalidate HPOS caches without firing order update hooks before shipment links are saved.
+                $skip_order_save = static fn () => false;
+                $save_filter = 'woocommerce_orders_table_datastore_should_save_after_meta_change';
+                add_filter($save_filter, $skip_order_save, PHP_INT_MAX);
+                try {
+                    $order->save_meta_data();
+                } finally {
+                    remove_filter($save_filter, $skip_order_save, PHP_INT_MAX);
+                }
+                return;
+            }
 
             // up wp_order_meta data
             update_post_meta($order_id, $meta_key_name, $shipping_numbers_str);

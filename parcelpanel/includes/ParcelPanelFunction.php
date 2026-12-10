@@ -398,7 +398,7 @@ final class ParcelPanelFunction
      */
     public function parcelpanel_text_track_your_order(): string
     {
-        $page_id = get_option(\Parcelpanel\OptionName\TRACK_PAGE_ID);
+        $page_id = apply_filters('wpml_object_id', get_option(\Parcelpanel\OptionName\TRACK_PAGE_ID), 'page', true);
 
         $page = get_post($page_id);
 
